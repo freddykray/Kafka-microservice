@@ -3,6 +3,7 @@ package by.freddykray.ws.productmicroservice.service;
 import by.freddykray.core.ProductCreatedEvent;
 import by.freddykray.ws.productmicroservice.dto.CreateProductDto;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import lombok.AllArgsConstructor;
 import org.slf4j.Logger;
@@ -31,12 +32,16 @@ public class ProductServiceImpl implements ProductService {
                 createProductDto.getQuantity()
         );
 
-        SendResult<String, ProductCreatedEvent> result = kafkaTemplate
-                .send("product-created-events-topic", productId, productCreatedEvent).get();
+        CompletableFuture<SendResult<String, ProductCreatedEvent>> future = kafkaTemplate
+                .send("product-created-events-topic", productId, productCreatedEvent);
 
-        LOGGER.info("Partition: {}", result.getRecordMetadata().partition());
-        LOGGER.info("Topic: {}", result.getRecordMetadata().topic());
-        LOGGER.info("Offset: {}", result.getRecordMetadata().offset());
+        future.whenComplete((results, exception) -> {
+            if (exception != null) {
+                LOGGER.error("Failed to send message: {}", exception.getMessage());
+            } else {
+                LOGGER.info("Message send successfully: {}", results.getRecordMetadata());
+            }
+        });
 
         LOGGER.info("Return: {}", productId);
         return productId;
